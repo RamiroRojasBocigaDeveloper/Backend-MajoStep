@@ -27,6 +27,8 @@ public interface VentaMapper {
     @Mapping(source = "producto.nombre", target = "productoNombre")
     @Mapping(source = "producto.referencia", target = "productoReferencia")
     @Mapping(source = "producto.categoria.nombre", target = "categoriaNombre")
+    @Mapping(source = "talla.id", target = "tallaId")
+    @Mapping(source = "talla.talla", target = "talla")
     VentaResponse.DetalleVentaResponse toDetalleResponse(DetalleVentaEntity entity);
 
     List<VentaResponse.DetalleVentaResponse> toDetalleResponseList(List<DetalleVentaEntity> entities);

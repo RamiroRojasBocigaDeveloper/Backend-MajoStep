@@ -6,6 +6,7 @@ import com.chancla.chancla_lite_auth.dto.response.CompraMercanciaResponse;
 import com.chancla.chancla_lite_auth.entity.CompraMercanciaEntity;
 import com.chancla.chancla_lite_auth.entity.DetalleCompraMercanciaEntity;
 import com.chancla.chancla_lite_auth.entity.MovimientoInventarioEntity;
+import com.chancla.chancla_lite_auth.entity.ProductoTallaEntity;
 import com.chancla.chancla_lite_auth.entity.ProductoEntity;
 import com.chancla.chancla_lite_auth.entity.UsuarioEntity;
 import com.chancla.chancla_lite_auth.enums.TipoMovimiento;
@@ -13,6 +14,7 @@ import com.chancla.chancla_lite_auth.mapper.CompraMercanciaMapper;
 import com.chancla.chancla_lite_auth.repository.CompraMercanciaRepository;
 import com.chancla.chancla_lite_auth.repository.DetalleCompraMercanciaRepository;
 import com.chancla.chancla_lite_auth.repository.MovimientoInventarioRepository;
+import com.chancla.chancla_lite_auth.repository.ProductoTallaRepository;
 import com.chancla.chancla_lite_auth.repository.ProductoRepository;
 import com.chancla.chancla_lite_auth.repository.UsuarioRepository;
 import com.chancla.chancla_lite_auth.service.CompraMercanciaService;
@@ -33,6 +35,7 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
     private final CompraMercanciaRepository compraMercanciaRepository;
     private final DetalleCompraMercanciaRepository detalleCompraMercanciaRepository;
     private final ProductoRepository productoRepository;
+    private final ProductoTallaRepository productoTallaRepository;
     private final MovimientoInventarioRepository movimientoInventarioRepository;
     private final UsuarioRepository usuarioRepository;
     private final CompraMercanciaMapper compraMercanciaMapper;
@@ -40,12 +43,14 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
     public CompraMercanciaServiceImpl(CompraMercanciaRepository compraMercanciaRepository,
                                       DetalleCompraMercanciaRepository detalleCompraMercanciaRepository,
                                       ProductoRepository productoRepository,
+                                      ProductoTallaRepository productoTallaRepository,
                                       MovimientoInventarioRepository movimientoInventarioRepository,
                                       UsuarioRepository usuarioRepository,
                                       CompraMercanciaMapper compraMercanciaMapper) {
         this.compraMercanciaRepository = compraMercanciaRepository;
         this.detalleCompraMercanciaRepository = detalleCompraMercanciaRepository;
         this.productoRepository = productoRepository;
+        this.productoTallaRepository = productoTallaRepository;
         this.movimientoInventarioRepository = movimientoInventarioRepository;
         this.usuarioRepository = usuarioRepository;
         this.compraMercanciaMapper = compraMercanciaMapper;
@@ -74,13 +79,18 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
     @Override
     public CompraMercanciaResponse crear(CompraMercanciaRequest request) {
         List<DetalleCompraRequest> lineas = new ArrayList<>(request.getLineas());
-        lineas.sort(Comparator.comparing(DetalleCompraRequest::getProductoId));
+        lineas.sort(Comparator.comparing(DetalleCompraRequest::getProductoId)
+                .thenComparing(DetalleCompraRequest::getTallaId, Comparator.nullsLast(Comparator.naturalOrder())));
 
-        Set<Long> productosVistos = new HashSet<>();
+        Set<String> productosVistos = new HashSet<>();
         double total = 0.0;
         for (DetalleCompraRequest linea : lineas) {
-            if (!productosVistos.add(linea.getProductoId())) {
-                throw new RuntimeException("El producto está repetido en la compra. Unifícalo en una sola línea.");
+            if (linea.getTallaId() == null) {
+                throw new RuntimeException("Cada línea de compra debe indicar la talla del producto.");
+            }
+            String clave = linea.getProductoId() + ":" + linea.getTallaId();
+            if (!productosVistos.add(clave)) {
+                throw new RuntimeException("El producto está repetido con la misma talla en la compra. Unifícalo en una sola línea.");
             }
             total += linea.getCostoUnitario() * linea.getCantidad();
         }
@@ -100,6 +110,15 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
             ProductoEntity producto = productoRepository.findByIdForUpdate(linea.getProductoId())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado ID: " + linea.getProductoId()));
 
+            ProductoTallaEntity variante = productoTallaRepository.findByIdForUpdate(linea.getTallaId())
+                    .orElseThrow(() -> new RuntimeException("Talla no encontrada ID: " + linea.getTallaId()));
+            if (variante.getProducto() == null || !variante.getProducto().getId().equals(producto.getId())) {
+                throw new RuntimeException("La talla indicada no pertenece al producto " + producto.getNombre());
+            }
+
+            variante.setStockActual((variante.getStockActual() != null ? variante.getStockActual() : 0) + linea.getCantidad());
+            productoTallaRepository.save(variante);
+
             producto.setStockActual(producto.getStockActual() + linea.getCantidad());
             producto.setPrecioCompra(linea.getCostoUnitario());
             if (linea.getPrecioVenta() != null) {
@@ -110,6 +129,7 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
             DetalleCompraMercanciaEntity detalle = new DetalleCompraMercanciaEntity();
             detalle.setCompra(compra);
             detalle.setProducto(producto);
+            detalle.setTalla(variante);
             detalle.setCantidad(linea.getCantidad());
             detalle.setCostoUnitario(linea.getCostoUnitario());
             detalle.setSubtotal(linea.getCostoUnitario() * linea.getCantidad());
@@ -118,6 +138,7 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
 
             MovimientoInventarioEntity movimiento = new MovimientoInventarioEntity();
             movimiento.setProducto(producto);
+            movimiento.setTalla(variante);
             movimiento.setTipo(TipoMovimiento.ENTRADA);
             movimiento.setCantidad(linea.getCantidad());
             movimiento.setCostoUnitario(linea.getCostoUnitario());

@@ -26,6 +26,7 @@ public class VentaServiceImpl implements VentaService {
     private final VentaRepository ventaRepository;
     private final DetalleVentaRepository detalleVentaRepository;
     private final ProductoRepository productoRepository;
+    private final ProductoTallaRepository productoTallaRepository;
     private final SesionTrabajoRepository sesionTrabajoRepository;
     private final MetodoPagoRepository metodoPagoRepository;
     private final UsuarioRepository usuarioRepository;
@@ -37,6 +38,7 @@ public class VentaServiceImpl implements VentaService {
     public VentaServiceImpl(VentaRepository ventaRepository,
                             DetalleVentaRepository detalleVentaRepository,
                             ProductoRepository productoRepository,
+                            ProductoTallaRepository productoTallaRepository,
                             SesionTrabajoRepository sesionTrabajoRepository,
                             MetodoPagoRepository metodoPagoRepository,
                             UsuarioRepository usuarioRepository,
@@ -46,6 +48,7 @@ public class VentaServiceImpl implements VentaService {
         this.ventaRepository = ventaRepository;
         this.detalleVentaRepository = detalleVentaRepository;
         this.productoRepository = productoRepository;
+        this.productoTallaRepository = productoTallaRepository;
         this.sesionTrabajoRepository = sesionTrabajoRepository;
         this.metodoPagoRepository = metodoPagoRepository;
         this.usuarioRepository = usuarioRepository;
@@ -136,19 +139,33 @@ public class VentaServiceImpl implements VentaService {
             ProductoEntity producto = productoRepository.findByIdForUpdate(detReq.getProductoId())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado ID: " + detReq.getProductoId()));
 
-            if (producto.getStockActual() < detReq.getCantidad()) {
-                throw new RuntimeException("Stock insuficiente para el producto: " + producto.getNombre() + 
-                        " (Pedido: " + detReq.getCantidad() + ", Disponible: " + producto.getStockActual() + ")");
-            }
+            ProductoTallaEntity variante = resolverVariante(producto, detReq.getTallaId());
 
-            // Reemplazo del Trigger: Descontar stock e insertar movimiento de inventario
-            producto.setStockActual(producto.getStockActual() - detReq.getCantidad());
+            if (variante != null) {
+                int disponible = variante.getStockActual() != null ? variante.getStockActual() : 0;
+                if (disponible < detReq.getCantidad()) {
+                    throw new RuntimeException("Stock insuficiente para " + producto.getNombre()
+                            + " talla " + variante.getTalla() + " (Pedido: " + detReq.getCantidad()
+                            + ", Disponible: " + disponible + ")");
+                }
+                variante.setStockActual(disponible - detReq.getCantidad());
+                productoTallaRepository.save(variante);
+                int totalProducto = producto.getStockActual() != null ? producto.getStockActual() : 0;
+                producto.setStockActual(Math.max(0, totalProducto - detReq.getCantidad()));
+            } else {
+                if (producto.getStockActual() < detReq.getCantidad()) {
+                    throw new RuntimeException("Stock insuficiente para el producto: " + producto.getNombre() +
+                            " (Pedido: " + detReq.getCantidad() + ", Disponible: " + producto.getStockActual() + ")");
+                }
+                producto.setStockActual(producto.getStockActual() - detReq.getCantidad());
+            }
             productoRepository.save(producto);
-            
+
             // Crear Detalle
             DetalleVentaEntity detalle = new DetalleVentaEntity();
             detalle.setVenta(venta);
             detalle.setProducto(producto);
+            detalle.setTalla(variante);
             detalle.setCantidad(detReq.getCantidad());
             
             if (detReq.getPrecioUnitario() != null) {
@@ -182,6 +199,7 @@ public class VentaServiceImpl implements VentaService {
             // Registrar Movimiento de Inventario
             MovimientoInventarioEntity mov = new MovimientoInventarioEntity();
             mov.setProducto(d.getProducto());
+            mov.setTalla(d.getTalla());
             mov.setTipo(TipoMovimiento.SALIDA);
             mov.setCantidad(d.getCantidad());
             mov.setMotivo("Venta");
@@ -190,6 +208,18 @@ public class VentaServiceImpl implements VentaService {
         }
 
         return ventaMapper.toResponse(ventaGuardada, ventaMapper.toDetalleResponseList(detalles));
+    }
+
+    private ProductoTallaEntity resolverVariante(ProductoEntity producto, Long tallaId) {
+        if (tallaId == null) {
+            return null;
+        }
+        ProductoTallaEntity variante = productoTallaRepository.findByIdForUpdate(tallaId)
+                .orElseThrow(() -> new RuntimeException("Talla no encontrada ID: " + tallaId));
+        if (variante.getProducto() == null || !variante.getProducto().getId().equals(producto.getId())) {
+            throw new RuntimeException("La talla seleccionada no pertenece al producto " + producto.getNombre());
+        }
+        return variante;
     }
 
     private String generarNumeroFactura() {
@@ -281,11 +311,21 @@ public class VentaServiceImpl implements VentaService {
         for (DetalleVentaEntity detAntiguo : detallesAntiguos) {
             ProductoEntity prodAntiguo = productoRepository.findByIdForUpdate(detAntiguo.getProducto().getId())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado ID: " + detAntiguo.getProducto().getId()));
+
+            ProductoTallaEntity tallaAntigua = detAntiguo.getTalla();
+            if (tallaAntigua != null) {
+                ProductoTallaEntity variante = productoTallaRepository.findByIdForUpdate(tallaAntigua.getId())
+                        .orElse(tallaAntigua);
+                variante.setStockActual((variante.getStockActual() != null ? variante.getStockActual() : 0) + detAntiguo.getCantidad());
+                productoTallaRepository.save(variante);
+            }
+
             prodAntiguo.setStockActual(prodAntiguo.getStockActual() + detAntiguo.getCantidad());
             productoRepository.save(prodAntiguo);
             
             MovimientoInventarioEntity movReverso = new MovimientoInventarioEntity();
             movReverso.setProducto(prodAntiguo);
+            movReverso.setTalla(tallaAntigua);
             movReverso.setTipo(TipoMovimiento.ENTRADA);
             movReverso.setCantidad(detAntiguo.getCantidad());
             movReverso.setMotivo("Reverso edición venta");
@@ -301,18 +341,32 @@ public class VentaServiceImpl implements VentaService {
             ProductoEntity producto = productoRepository.findByIdForUpdate(detReq.getProductoId())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado ID: " + detReq.getProductoId()));
 
-            if (producto.getStockActual() < detReq.getCantidad()) {
-                throw new RuntimeException("Stock insuficiente para el producto: " + producto.getNombre() + 
-                        " (Pedido: " + detReq.getCantidad() + ", Disponible: " + producto.getStockActual() + ")");
-            }
+            ProductoTallaEntity variante = resolverVariante(producto, detReq.getTallaId());
 
-            // Descontar nuevo stock
-            producto.setStockActual(producto.getStockActual() - detReq.getCantidad());
+            if (variante != null) {
+                int disponible = variante.getStockActual() != null ? variante.getStockActual() : 0;
+                if (disponible < detReq.getCantidad()) {
+                    throw new RuntimeException("Stock insuficiente para " + producto.getNombre()
+                            + " talla " + variante.getTalla() + " (Pedido: " + detReq.getCantidad()
+                            + ", Disponible: " + disponible + ")");
+                }
+                variante.setStockActual(disponible - detReq.getCantidad());
+                productoTallaRepository.save(variante);
+                int totalProducto = producto.getStockActual() != null ? producto.getStockActual() : 0;
+                producto.setStockActual(Math.max(0, totalProducto - detReq.getCantidad()));
+            } else {
+                if (producto.getStockActual() < detReq.getCantidad()) {
+                    throw new RuntimeException("Stock insuficiente para el producto: " + producto.getNombre() +
+                            " (Pedido: " + detReq.getCantidad() + ", Disponible: " + producto.getStockActual() + ")");
+                }
+                producto.setStockActual(producto.getStockActual() - detReq.getCantidad());
+            }
             productoRepository.save(producto);
 
             DetalleVentaEntity detalle = new DetalleVentaEntity();
             detalle.setVenta(venta);
             detalle.setProducto(producto);
+            detalle.setTalla(variante);
             detalle.setCantidad(detReq.getCantidad());
             
             if (detReq.getPrecioUnitario() != null) {
@@ -339,6 +393,7 @@ public class VentaServiceImpl implements VentaService {
             
             MovimientoInventarioEntity mov = new MovimientoInventarioEntity();
             mov.setProducto(d.getProducto());
+            mov.setTalla(d.getTalla());
             mov.setTipo(TipoMovimiento.SALIDA);
             mov.setCantidad(d.getCantidad());
             mov.setMotivo("Cambio de producto en venta");

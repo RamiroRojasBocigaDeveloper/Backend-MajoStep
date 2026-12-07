@@ -7,6 +7,8 @@ public class MovimientoInventarioResponse {
     private Long id;
     private Long productoId;
     private String productoNombre;
+    private Long tallaId;
+    private String talla;
     private String tipo;
     private Integer cantidad;
     private String motivo;
@@ -25,6 +27,12 @@ public class MovimientoInventarioResponse {
 
     public String getProductoNombre() { return productoNombre; }
     public void setProductoNombre(String productoNombre) { this.productoNombre = productoNombre; }
+
+    public Long getTallaId() { return tallaId; }
+    public void setTallaId(Long tallaId) { this.tallaId = tallaId; }
+
+    public String getTalla() { return talla; }
+    public void setTalla(String talla) { this.talla = talla; }
 
     public String getTipo() { return tipo; }
     public void setTipo(String tipo) { this.tipo = tipo; }

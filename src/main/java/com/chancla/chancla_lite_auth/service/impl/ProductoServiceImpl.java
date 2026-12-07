@@ -4,12 +4,14 @@ import com.chancla.chancla_lite_auth.dto.request.ProductoRequest;
 import com.chancla.chancla_lite_auth.dto.response.ProductoResponse;
 import com.chancla.chancla_lite_auth.entity.CategoriaEntity;
 import com.chancla.chancla_lite_auth.entity.MovimientoInventarioEntity;
+import com.chancla.chancla_lite_auth.entity.ProductoTallaEntity;
 import com.chancla.chancla_lite_auth.entity.ProductoEntity;
 import com.chancla.chancla_lite_auth.enums.TipoMovimiento;
 import com.chancla.chancla_lite_auth.mapper.ProductoMapper;
 import com.chancla.chancla_lite_auth.repository.CategoriaRepository;
 import com.chancla.chancla_lite_auth.repository.DetalleVentaRepository;
 import com.chancla.chancla_lite_auth.repository.MovimientoInventarioRepository;
+import com.chancla.chancla_lite_auth.repository.ProductoTallaRepository;
 import com.chancla.chancla_lite_auth.repository.ProductoRepository;
 import com.chancla.chancla_lite_auth.service.AuditoriaService;
 import com.chancla.chancla_lite_auth.service.ConfiguracionInventarioService;
@@ -18,7 +20,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 @Transactional
@@ -28,6 +35,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final CategoriaRepository categoriaRepository;
     private final DetalleVentaRepository detalleVentaRepository;
     private final MovimientoInventarioRepository movimientoInventarioRepository;
+    private final ProductoTallaRepository productoTallaRepository;
     private final AuditoriaService auditoriaService;
     private final ConfiguracionInventarioService configuracionInventarioService;
     private final ProductoMapper productoMapper;
@@ -37,6 +45,7 @@ public class ProductoServiceImpl implements ProductoService {
                                CategoriaRepository categoriaRepository,
                                DetalleVentaRepository detalleVentaRepository,
                                MovimientoInventarioRepository movimientoInventarioRepository,
+                               ProductoTallaRepository productoTallaRepository,
                                AuditoriaService auditoriaService,
                                ConfiguracionInventarioService configuracionInventarioService,
                                ProductoMapper productoMapper) {
@@ -44,6 +53,7 @@ public class ProductoServiceImpl implements ProductoService {
         this.categoriaRepository = categoriaRepository;
         this.detalleVentaRepository = detalleVentaRepository;
         this.movimientoInventarioRepository = movimientoInventarioRepository;
+        this.productoTallaRepository = productoTallaRepository;
         this.auditoriaService = auditoriaService;
         this.configuracionInventarioService = configuracionInventarioService;
         this.productoMapper = productoMapper;
@@ -86,10 +96,9 @@ public class ProductoServiceImpl implements ProductoService {
         }
 
         ProductoEntity nuevoProducto = productoMapper.toEntity(request);
-        if (cargaCerrada) {
-            nuevoProducto.setStockActual(0);
-        }
         nuevoProducto.setCategoria(categoria);
+
+        aplicarTallas(nuevoProducto, request.getTallas(), cargaCerrada, request.getStockActual());
 
         ProductoEntity productoGuardado = productoRepository.save(nuevoProducto);
 
@@ -98,9 +107,19 @@ public class ProductoServiceImpl implements ProductoService {
         // mercancía (cargue inicial), pero NO descuenta de la caja y NO se
         // confunde con una compra registrada en el módulo Compras.
         if (!cargaCerrada) {
-            registrarMovimiento(productoGuardado, TipoMovimiento.ENTRADA,
-                    productoGuardado.getStockActual(), productoGuardado.getPrecioCompra(),
-                    false, "Alta de producto - stock inicial");
+            if (productoGuardado.getTallas().isEmpty()) {
+                registrarMovimiento(productoGuardado, null, TipoMovimiento.ENTRADA,
+                        productoGuardado.getStockActual(), productoGuardado.getPrecioCompra(),
+                        false, "Alta de producto - stock inicial");
+            } else {
+                for (ProductoTallaEntity variante : productoGuardado.getTallas()) {
+                    if (Boolean.TRUE.equals(variante.getActivo())) {
+                        registrarMovimiento(productoGuardado, variante, TipoMovimiento.ENTRADA,
+                                variante.getStockActual(), productoGuardado.getPrecioCompra(),
+                                false, "Alta de producto - stock inicial (talla " + variante.getTalla() + ")");
+                    }
+                }
+            }
         }
 
         // Registro de Auditoría
@@ -132,9 +151,9 @@ public class ProductoServiceImpl implements ProductoService {
         Integer stockAnterior = productoExistente.getStockActual() != null ? productoExistente.getStockActual() : 0;
 
         productoMapper.updateEntityFromRequest(request, productoExistente);
-        if (configuracionInventarioService.isCargaInicialCerrada()) {
-            productoExistente.setStockActual(stockAnterior);
-        }
+        boolean cargaCerrada = configuracionInventarioService.isCargaInicialCerrada();
+        aplicarTallas(productoExistente, request.getTallas(), cargaCerrada,
+                request.getStockActual() != null ? request.getStockActual() : stockAnterior);
         ProductoEntity productoActualizado = productoRepository.save(productoExistente);
 
         // El stock no se ajusta al editar el producto: se gestiona únicamente
@@ -198,14 +217,88 @@ public class ProductoServiceImpl implements ProductoService {
         return productoMapper.toResponseList(bajoStock);
     }
 
-    private void registrarMovimiento(ProductoEntity producto, TipoMovimiento tipo, Integer cantidad,
-                                     Double costoUnitario, boolean esCompra, String motivo) {
+    /**
+     * Sincroniza la lista de tallas/variantes del producto.
+     * No elimina filas existentes (para no romper ventas o movimientos históricos):
+     * las tallas que ya no vienen se marcan como inactivas.
+     */
+    private void aplicarTallas(ProductoEntity producto,
+                               List<ProductoRequest.TallaRequest> tallas,
+                               boolean cargaCerrada,
+                               Integer stockSolicitado) {
+        if (tallas == null) {
+            // Cliente legado sin variantes: conservar comportamiento anterior.
+            if (cargaCerrada) {
+                return;
+            }
+            producto.setStockActual(stockSolicitado != null ? stockSolicitado : 0);
+            return;
+        }
+
+        List<ProductoTallaEntity> actuales = producto.getTallas();
+        Map<Long, ProductoTallaEntity> porId = new HashMap<>();
+        Map<String, ProductoTallaEntity> porTalla = new HashMap<>();
+        for (ProductoTallaEntity v : actuales) {
+            if (v.getId() != null) {
+                porId.put(v.getId(), v);
+            }
+            if (v.getTalla() != null) {
+                porTalla.put(v.getTalla().trim().toLowerCase(), v);
+            }
+        }
+
+        Set<ProductoTallaEntity> usadas = new HashSet<>();
+        for (ProductoRequest.TallaRequest tr : tallas) {
+            if (tr == null || tr.getTalla() == null || tr.getTalla().isBlank()) {
+                continue;
+            }
+            String nombre = tr.getTalla().trim();
+            ProductoTallaEntity variante = tr.getId() != null ? porId.get(tr.getId()) : null;
+            if (variante == null) {
+                variante = porTalla.get(nombre.toLowerCase());
+            }
+            if (variante == null || usadas.contains(variante)) {
+                variante = new ProductoTallaEntity();
+                variante.setProducto(producto);
+                actuales.add(variante);
+                porTalla.put(nombre.toLowerCase(), variante);
+            }
+
+            variante.setTalla(nombre);
+            variante.setStockMinimo(tr.getStockMinimo() != null ? tr.getStockMinimo() : 0);
+            variante.setActivo(tr.getActivo() == null || tr.getActivo());
+            if (!cargaCerrada) {
+                variante.setStockActual(tr.getStockActual() != null ? tr.getStockActual() : 0);
+            } else if (variante.getId() == null) {
+                variante.setStockActual(0);
+            }
+            usadas.add(variante);
+        }
+
+        for (ProductoTallaEntity v : actuales) {
+            if (!usadas.contains(v)) {
+                v.setActivo(false);
+            }
+        }
+
+        int total = 0;
+        for (ProductoTallaEntity v : actuales) {
+            if (Boolean.TRUE.equals(v.getActivo()) && v.getStockActual() != null) {
+                total += v.getStockActual();
+            }
+        }
+        producto.setStockActual(total);
+    }
+
+    private void registrarMovimiento(ProductoEntity producto, ProductoTallaEntity talla, TipoMovimiento tipo,
+                                     Integer cantidad, Double costoUnitario, boolean esCompra, String motivo) {
         if (cantidad == null || cantidad <= 0) {
             return;
         }
 
         MovimientoInventarioEntity movimiento = new MovimientoInventarioEntity();
         movimiento.setProducto(producto);
+        movimiento.setTalla(talla);
         movimiento.setTipo(tipo);
         movimiento.setCantidad(cantidad);
         movimiento.setCostoUnitario(costoUnitario);

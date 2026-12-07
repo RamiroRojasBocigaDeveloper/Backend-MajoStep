@@ -23,6 +23,10 @@ public class MovimientoInventarioEntity {
     @JoinColumn(name = "producto_id", nullable = false)
     private ProductoEntity producto;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "producto_talla_id")
+    private ProductoTallaEntity talla;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TipoMovimiento tipo;

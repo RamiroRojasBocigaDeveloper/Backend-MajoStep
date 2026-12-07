@@ -10,6 +10,8 @@ public class MovimientoInventarioRequest {
     @NotNull(message = "El producto es obligatorio")
     private Long productoId;
 
+    private Long tallaId;
+
     @NotBlank(message = "El tipo de movimiento es obligatorio (ENTRADA, SALIDA, AJUSTE)")
     private String tipo;
 
@@ -31,6 +33,9 @@ public class MovimientoInventarioRequest {
 
     public Long getProductoId() { return productoId; }
     public void setProductoId(Long productoId) { this.productoId = productoId; }
+
+    public Long getTallaId() { return tallaId; }
+    public void setTallaId(Long tallaId) { this.tallaId = tallaId; }
 
     public String getTipo() { return tipo; }
     public void setTipo(String tipo) { this.tipo = tipo; }

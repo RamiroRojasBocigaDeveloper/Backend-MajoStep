@@ -1,6 +1,7 @@
 package com.chancla.chancla_lite_auth.dto.response;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class ProductoResponse {
 
@@ -19,6 +20,30 @@ public class ProductoResponse {
     private String imagenUrl;
     private String talla;
     private String descripcion;
+    private List<TallaResponse> tallas;
+
+    public static class TallaResponse {
+        private Long id;
+        private String talla;
+        private Integer stockActual;
+        private Integer stockMinimo;
+        private Boolean activo;
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+
+        public String getTalla() { return talla; }
+        public void setTalla(String talla) { this.talla = talla; }
+
+        public Integer getStockActual() { return stockActual; }
+        public void setStockActual(Integer stockActual) { this.stockActual = stockActual; }
+
+        public Integer getStockMinimo() { return stockMinimo; }
+        public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = stockMinimo; }
+
+        public Boolean getActivo() { return activo; }
+        public void setActivo(Boolean activo) { this.activo = activo; }
+    }
 
     public ProductoResponse() {
     }
@@ -68,4 +93,7 @@ public class ProductoResponse {
 
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
+
+    public List<TallaResponse> getTallas() { return tallas; }
+    public void setTallas(List<TallaResponse> tallas) { this.tallas = tallas; }
 }

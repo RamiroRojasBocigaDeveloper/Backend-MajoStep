@@ -9,6 +9,9 @@ public class DetalleCompraRequest {
     @NotNull(message = "El producto es obligatorio")
     private Long productoId;
 
+    @NotNull(message = "La talla es obligatoria")
+    private Long tallaId;
+
     @NotNull(message = "La cantidad es obligatoria")
     @Positive(message = "La cantidad debe ser mayor a cero")
     private Integer cantidad;
@@ -22,6 +25,9 @@ public class DetalleCompraRequest {
 
     public Long getProductoId() { return productoId; }
     public void setProductoId(Long productoId) { this.productoId = productoId; }
+
+    public Long getTallaId() { return tallaId; }
+    public void setTallaId(Long tallaId) { this.tallaId = tallaId; }
 
     public Integer getCantidad() { return cantidad; }
     public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }

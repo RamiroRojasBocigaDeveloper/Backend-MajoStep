@@ -3,9 +3,13 @@ package com.chancla.chancla_lite_auth.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @Entity
@@ -48,6 +52,11 @@ public class ProductoEntity {
 
     @Column(length = 50)
     private String talla;
+
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @OneToMany(mappedBy = "producto", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ProductoTallaEntity> tallas = new ArrayList<>();
 
     @Column(length = 500)
     private String descripcion;

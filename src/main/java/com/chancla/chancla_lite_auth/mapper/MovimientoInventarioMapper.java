@@ -12,6 +12,7 @@ import java.util.List;
 public interface MovimientoInventarioMapper {
 
     @Mapping(target = "producto", ignore = true)
+    @Mapping(target = "talla", ignore = true)
     @Mapping(target = "tipo", ignore = true)
     @Mapping(target = "costoUnitario", ignore = true)
     @Mapping(target = "esCompra", ignore = true)
@@ -19,6 +20,8 @@ public interface MovimientoInventarioMapper {
 
     @Mapping(source = "producto.id", target = "productoId")
     @Mapping(source = "producto.nombre", target = "productoNombre")
+    @Mapping(source = "talla.id", target = "tallaId")
+    @Mapping(source = "talla.talla", target = "talla")
     MovimientoInventarioResponse toResponse(MovimientoInventarioEntity entity);
 
     List<MovimientoInventarioResponse> toResponseList(List<MovimientoInventarioEntity> entities);

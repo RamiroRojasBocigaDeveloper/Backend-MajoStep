@@ -24,6 +24,10 @@ public class DetalleCompraMercanciaEntity {
     @JoinColumn(name = "producto_id", nullable = false)
     private ProductoEntity producto;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "producto_talla_id")
+    private ProductoTallaEntity talla;
+
     @Column(nullable = false)
     private Integer cantidad;
 

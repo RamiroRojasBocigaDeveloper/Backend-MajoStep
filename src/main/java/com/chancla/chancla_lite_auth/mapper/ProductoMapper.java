@@ -11,16 +11,19 @@ import java.util.List;
 public interface ProductoMapper {
 
     @Mapping(target = "categoria", ignore = true) // Se maneja en el Service
+    @Mapping(target = "tallas", ignore = true) // Se maneja en el Service
     ProductoEntity toEntity(ProductoRequest request);
 
     @Mapping(source = "categoria.id", target = "categoriaId")
     @Mapping(source = "categoria.nombre", target = "categoriaNombre")
+    @Mapping(source = "tallas", target = "tallas")
     ProductoResponse toResponse(ProductoEntity entity);
 
     List<ProductoResponse> toResponseList(List<ProductoEntity> entities);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "categoria", ignore = true) // Se maneja en el Service
+    @Mapping(target = "tallas", ignore = true) // Se maneja en el Service
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)

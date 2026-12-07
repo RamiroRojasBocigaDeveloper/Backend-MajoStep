@@ -63,6 +63,8 @@ public class VentaResponse {
         private String productoNombre;
         private String productoReferencia;
         private String categoriaNombre;
+        private Long tallaId;
+        private String talla;
         private Integer cantidad;
         private Double precioUnitario;
         private Double subtotalItem;
@@ -84,6 +86,12 @@ public class VentaResponse {
 
         public String getProductoReferencia() { return productoReferencia; }
         public void setProductoReferencia(String productoReferencia) { this.productoReferencia = productoReferencia; }
+
+        public Long getTallaId() { return tallaId; }
+        public void setTallaId(Long tallaId) { this.tallaId = tallaId; }
+
+        public String getTalla() { return talla; }
+        public void setTalla(String talla) { this.talla = talla; }
 
         public Integer getCantidad() { return cantidad; }
         public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }

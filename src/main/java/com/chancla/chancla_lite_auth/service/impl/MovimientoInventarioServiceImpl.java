@@ -4,10 +4,12 @@ import com.chancla.chancla_lite_auth.dto.request.MovimientoInventarioRequest;
 import com.chancla.chancla_lite_auth.dto.response.MovimientoInventarioResponse;
 import com.chancla.chancla_lite_auth.entity.MovimientoInventarioEntity;
 import com.chancla.chancla_lite_auth.entity.ProductoEntity;
+import com.chancla.chancla_lite_auth.entity.ProductoTallaEntity;
 import com.chancla.chancla_lite_auth.enums.TipoMovimiento;
 import com.chancla.chancla_lite_auth.mapper.MovimientoInventarioMapper;
 import com.chancla.chancla_lite_auth.repository.MovimientoInventarioRepository;
 import com.chancla.chancla_lite_auth.repository.ProductoRepository;
+import com.chancla.chancla_lite_auth.repository.ProductoTallaRepository;
 import com.chancla.chancla_lite_auth.service.ConfiguracionInventarioService;
 import com.chancla.chancla_lite_auth.service.MovimientoInventarioService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,16 +24,19 @@ public class MovimientoInventarioServiceImpl implements MovimientoInventarioServ
 
     private final MovimientoInventarioRepository movimientoInventarioRepository;
     private final ProductoRepository productoRepository;
+    private final ProductoTallaRepository productoTallaRepository;
     private final MovimientoInventarioMapper movimientoInventarioMapper;
     private final ConfiguracionInventarioService configuracionInventarioService;
 
     @Autowired
     public MovimientoInventarioServiceImpl(MovimientoInventarioRepository movimientoInventarioRepository,
                                            ProductoRepository productoRepository,
+                                           ProductoTallaRepository productoTallaRepository,
                                            MovimientoInventarioMapper movimientoInventarioMapper,
                                            ConfiguracionInventarioService configuracionInventarioService) {
         this.movimientoInventarioRepository = movimientoInventarioRepository;
         this.productoRepository = productoRepository;
+        this.productoTallaRepository = productoTallaRepository;
         this.movimientoInventarioMapper = movimientoInventarioMapper;
         this.configuracionInventarioService = configuracionInventarioService;
     }
@@ -57,10 +62,20 @@ public class MovimientoInventarioServiceImpl implements MovimientoInventarioServ
             throw new RuntimeException("El costo unitario es obligatorio para registrar una entrada de inventario.");
         }
 
+        ProductoTallaEntity variante = null;
+        if (request.getTallaId() != null) {
+            variante = productoTallaRepository.findByIdForUpdate(request.getTallaId())
+                    .orElseThrow(() -> new RuntimeException("Talla no encontrada ID: " + request.getTallaId()));
+            if (!variante.getProducto().getId().equals(producto.getId())) {
+                throw new RuntimeException("La talla seleccionada no pertenece al producto.");
+            }
+        }
+
         // Validación previa para asegurar que la acción es posible antes de que el trigger la ejecte
         if (tipo == TipoMovimiento.SALIDA || tipo == TipoMovimiento.AJUSTE) {
         	// Aquí AJUSTE se maneja como correción. Para mantener la misma lógica de antes (salida):
-            if (tipo == TipoMovimiento.SALIDA && producto.getStockActual() < request.getCantidad()) {
+            int disponible = variante != null ? variante.getStockActual() : producto.getStockActual();
+            if (tipo == TipoMovimiento.SALIDA && disponible < request.getCantidad()) {
                 throw new RuntimeException("Stock insuficiente para realizar salida manual.");
             }
         }
@@ -81,18 +96,22 @@ public class MovimientoInventarioServiceImpl implements MovimientoInventarioServ
             }
         }
 
-        // Actualizar el stock manualmente (Reemplazo del trigger trg_mov_inv_ai)
-        if (tipo == TipoMovimiento.ENTRADA) {
-            producto.setStockActual(producto.getStockActual() + request.getCantidad());
-        } else if (tipo == TipoMovimiento.SALIDA || tipo == TipoMovimiento.AJUSTE) {
-            producto.setStockActual(producto.getStockActual() - request.getCantidad());
+        // Actualizar el stock manualmente (Reemplazo del trigger trg_mov_inv_ai).
+        // Si se indica una talla, se ajusta la variante; el total del producto se
+        // mantiene sincronizado como la suma de sus tallas.
+        int delta = tipo == TipoMovimiento.ENTRADA ? request.getCantidad() : -request.getCantidad();
+        if (variante != null) {
+            variante.setStockActual(variante.getStockActual() + delta);
+            productoTallaRepository.save(variante);
         }
+        producto.setStockActual(producto.getStockActual() + delta);
         // Guardamos el producto con su nuevo stock y/o precio
         productoRepository.save(producto);
 
         // Crear Movimiento
         MovimientoInventarioEntity movimento = movimientoInventarioMapper.toEntity(request);
         movimento.setProducto(producto);
+        movimento.setTalla(variante);
         movimento.setTipo(tipo);
 
         // Las entradas manuales de inventario NO vienen del módulo Compras: se

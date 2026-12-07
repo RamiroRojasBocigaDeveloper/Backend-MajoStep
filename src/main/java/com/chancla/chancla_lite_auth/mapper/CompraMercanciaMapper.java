@@ -39,6 +39,10 @@ public class CompraMercanciaMapper {
         response.setProductoId(detalle.getProducto().getId());
         response.setProductoNombre(detalle.getProducto().getNombre());
         response.setReferencia(detalle.getProducto().getReferencia());
+        if (detalle.getTalla() != null) {
+            response.setTallaId(detalle.getTalla().getId());
+            response.setTalla(detalle.getTalla().getTalla());
+        }
         response.setCantidad(detalle.getCantidad());
         response.setCostoUnitario(detalle.getCostoUnitario());
         response.setSubtotal(detalle.getSubtotal());

@@ -1,6 +1,10 @@
 package com.chancla.chancla_lite_auth.dto.request;
 
 import jakarta.validation.constraints.*;
+import jakarta.validation.Valid;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ProductoRequest {
 
@@ -23,7 +27,6 @@ public class ProductoRequest {
     @PositiveOrZero(message = "El precio de venta debe ser cero o positivo")
     private Double precioVenta;
 
-    @NotNull(message = "El stock inicial es obligatorio")
     @Min(value = 0, message = "El stock inicial no puede ser negativo")
     private Integer stockActual;
 
@@ -38,8 +41,42 @@ public class ProductoRequest {
     @Size(max = 50, message = "La talla no puede exceder 50 caracteres")
     private String talla;
 
+    @Valid
+    private List<TallaRequest> tallas = new ArrayList<>();
+
     @Size(max = 500, message = "La descripción no puede exceder 500 caracteres")
     private String descripcion;
+
+    public static class TallaRequest {
+        private Long id;
+
+        @NotBlank(message = "La talla es obligatoria")
+        @Size(max = 10, message = "La talla no puede exceder 10 caracteres")
+        private String talla;
+
+        @Min(value = 0, message = "El stock de la talla no puede ser negativo")
+        private Integer stockActual = 0;
+
+        @Min(value = 0, message = "El stock mínimo de la talla no puede ser negativo")
+        private Integer stockMinimo = 0;
+
+        private Boolean activo = true;
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+
+        public String getTalla() { return talla; }
+        public void setTalla(String talla) { this.talla = talla; }
+
+        public Integer getStockActual() { return stockActual; }
+        public void setStockActual(Integer stockActual) { this.stockActual = stockActual; }
+
+        public Integer getStockMinimo() { return stockMinimo; }
+        public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = stockMinimo; }
+
+        public Boolean getActivo() { return activo; }
+        public void setActivo(Boolean activo) { this.activo = activo; }
+    }
 
     public ProductoRequest() {
     }
@@ -74,6 +111,9 @@ public class ProductoRequest {
 
     public String getTalla() { return talla; }
     public void setTalla(String talla) { this.talla = talla; }
+
+    public List<TallaRequest> getTallas() { return tallas; }
+    public void setTallas(List<TallaRequest> tallas) { this.tallas = tallas; }
 
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
