@@ -18,6 +18,8 @@ public interface ProductoTallaRepository extends JpaRepository<ProductoTallaEnti
 
     List<ProductoTallaEntity> findByProductoIdAndActivoTrue(Long productoId);
 
+    Optional<ProductoTallaEntity> findByProductoIdAndTallaIgnoreCase(Long productoId, String talla);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM ProductoTallaEntity t WHERE t.id = :id")
     Optional<ProductoTallaEntity> findByIdForUpdate(@Param("id") Long id);

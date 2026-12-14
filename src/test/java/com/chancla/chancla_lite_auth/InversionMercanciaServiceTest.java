@@ -6,11 +6,14 @@ import com.chancla.chancla_lite_auth.dto.request.ProductoRequest;
 import com.chancla.chancla_lite_auth.dto.response.EstadisticasInversionResponse;
 import com.chancla.chancla_lite_auth.dto.response.ProductoResponse;
 import com.chancla.chancla_lite_auth.entity.MovimientoInventarioEntity;
+import com.chancla.chancla_lite_auth.entity.ProductoTallaEntity;
 import com.chancla.chancla_lite_auth.enums.MetodoPagoCompra;
 import com.chancla.chancla_lite_auth.enums.TipoMovimiento;
 import com.chancla.chancla_lite_auth.repository.CategoriaRepository;
 import com.chancla.chancla_lite_auth.repository.MovimientoInventarioRepository;
+import com.chancla.chancla_lite_auth.repository.ProductoTallaRepository;
 import com.chancla.chancla_lite_auth.service.CompraMercanciaService;
+import com.chancla.chancla_lite_auth.service.ConfiguracionInventarioService;
 import com.chancla.chancla_lite_auth.service.ProductoService;
 import com.chancla.chancla_lite_auth.service.ReporteService;
 import org.junit.jupiter.api.AfterEach;
@@ -49,10 +52,17 @@ class InversionMercanciaServiceTest {
     @Autowired
     private ReporteService reporteService;
 
+    @Autowired
+    private ConfiguracionInventarioService configuracionInventarioService;
+
+    @Autowired
+    private ProductoTallaRepository productoTallaRepository;
+
     @BeforeEach
     void autenticar() {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("test", null, List.of()));
+        configuracionInventarioService.reabrirCargaInicial();
     }
 
     @AfterEach
@@ -135,6 +145,41 @@ class InversionMercanciaServiceTest {
         assertEquals(10_000.0, despues.getValorInventarioVenta() - antes.getValorInventarioVenta(), 0.01);
         // Ganancia potencial = 5.000
         assertEquals(5_000.0, despues.getValorPotencialGanancia() - antes.getValorPotencialGanancia(), 0.01);
+    }
+
+    /**
+     * Una compra puede indicar una talla que aún no existe por su nombre; el
+     * servicio debe crearla y sumarle el stock sin obligar a crearla antes.
+     */
+    @Test
+    void compraConTallaNuevaPorNombreLaCreaYSumaStock() {
+        Integer categoriaId = categoriaRepository.findAll().get(0).getId();
+        ProductoRequest request = productoRequest(categoriaId, 1, 4_000.0);
+
+        ProductoRequest.TallaRequest talla = new ProductoRequest.TallaRequest();
+        talla.setTalla("39");
+        talla.setStockActual(1);
+        request.setTallas(List.of(talla));
+
+        ProductoResponse producto = productoService.crear(request);
+
+        CompraMercanciaRequest compra = new CompraMercanciaRequest();
+        compra.setFecha(LocalDate.now());
+        compra.setMetodoPago(MetodoPagoCompra.EFECTIVO);
+        DetalleCompraRequest linea = new DetalleCompraRequest();
+        linea.setProductoId(producto.getId());
+        linea.setTalla("42");
+        linea.setCantidad(3);
+        linea.setCostoUnitario(5_000.0);
+        compra.setLineas(List.of(linea));
+        compraMercanciaService.crear(compra);
+
+        ProductoTallaEntity nueva = productoTallaRepository.findByProductoId(producto.getId()).stream()
+                .filter(t -> "42".equals(t.getTalla()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(3, nueva.getStockActual());
+        assertEquals(4, productoService.obtenerPorId(producto.getId()).getStockActual());
     }
 
     private List<MovimientoInventarioEntity> movimientosDe(Long productoId) {

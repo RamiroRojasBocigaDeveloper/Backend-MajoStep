@@ -85,10 +85,19 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
         Set<String> productosVistos = new HashSet<>();
         double total = 0.0;
         for (DetalleCompraRequest linea : lineas) {
-            if (linea.getTallaId() == null) {
-                throw new RuntimeException("Cada línea de compra debe indicar la talla del producto.");
+            String clave;
+            if (linea.getTallaId() != null) {
+                clave = linea.getProductoId() + ":id:" + linea.getTallaId();
+            } else {
+                String nombreTalla = linea.getTalla() != null ? linea.getTalla().trim() : "";
+                if (nombreTalla.isEmpty()) {
+                    throw new RuntimeException("Cada línea de compra debe indicar la talla del producto.");
+                }
+                if (nombreTalla.length() > 10) {
+                    throw new RuntimeException("La talla no puede exceder 10 caracteres.");
+                }
+                clave = linea.getProductoId() + ":t:" + nombreTalla.toLowerCase();
             }
-            String clave = linea.getProductoId() + ":" + linea.getTallaId();
             if (!productosVistos.add(clave)) {
                 throw new RuntimeException("El producto está repetido con la misma talla en la compra. Unifícalo en una sola línea.");
             }
@@ -110,16 +119,31 @@ public class CompraMercanciaServiceImpl implements CompraMercanciaService {
             ProductoEntity producto = productoRepository.findByIdForUpdate(linea.getProductoId())
                     .orElseThrow(() -> new RuntimeException("Producto no encontrado ID: " + linea.getProductoId()));
 
-            ProductoTallaEntity variante = productoTallaRepository.findByIdForUpdate(linea.getTallaId())
-                    .orElseThrow(() -> new RuntimeException("Talla no encontrada ID: " + linea.getTallaId()));
-            if (variante.getProducto() == null || !variante.getProducto().getId().equals(producto.getId())) {
-                throw new RuntimeException("La talla indicada no pertenece al producto " + producto.getNombre());
+            ProductoTallaEntity variante;
+            if (linea.getTallaId() != null) {
+                variante = productoTallaRepository.findByIdForUpdate(linea.getTallaId())
+                        .orElseThrow(() -> new RuntimeException("Talla no encontrada ID: " + linea.getTallaId()));
+                if (variante.getProducto() == null || !variante.getProducto().getId().equals(producto.getId())) {
+                    throw new RuntimeException("La talla indicada no pertenece al producto " + producto.getNombre());
+                }
+            } else {
+                String nombreTalla = linea.getTalla().trim();
+                variante = productoTallaRepository.findByProductoIdAndTallaIgnoreCase(producto.getId(), nombreTalla)
+                        .orElseGet(() -> {
+                            ProductoTallaEntity nueva = new ProductoTallaEntity();
+                            nueva.setProducto(producto);
+                            nueva.setTalla(nombreTalla);
+                            nueva.setStockActual(0);
+                            nueva.setStockMinimo(0);
+                            nueva.setActivo(true);
+                            return nueva;
+                        });
             }
 
             variante.setStockActual((variante.getStockActual() != null ? variante.getStockActual() : 0) + linea.getCantidad());
             productoTallaRepository.save(variante);
 
-            producto.setStockActual(producto.getStockActual() + linea.getCantidad());
+            producto.setStockActual((producto.getStockActual() != null ? producto.getStockActual() : 0) + linea.getCantidad());
             producto.setPrecioCompra(linea.getCostoUnitario());
             if (linea.getPrecioVenta() != null) {
                 producto.setPrecioVenta(linea.getPrecioVenta());
