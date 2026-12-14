@@ -75,6 +75,11 @@ class InversionMercanciaServiceTest {
         Integer categoriaId = categoriaRepository.findAll().get(0).getId();
         ProductoRequest request = productoRequest(categoriaId, 2, 10_000.0);
 
+        ProductoRequest.TallaRequest talla = new ProductoRequest.TallaRequest();
+        talla.setTalla("39");
+        talla.setStockActual(2);
+        request.setTallas(List.of(talla));
+
         ProductoResponse producto = productoService.crear(request);
 
         List<MovimientoInventarioEntity> movimientos = movimientosDe(producto.getId());
@@ -96,6 +101,7 @@ class InversionMercanciaServiceTest {
         compra.setMetodoPago(MetodoPagoCompra.EFECTIVO);
         DetalleCompraRequest linea = new DetalleCompraRequest();
         linea.setProductoId(producto.getId());
+        linea.setTallaId(producto.getTallas().get(0).getId());
         linea.setCantidad(3);
         linea.setCostoUnitario(5_000.0);
         compra.setLineas(List.of(linea));

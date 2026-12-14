@@ -226,7 +226,7 @@ public class ProductoServiceImpl implements ProductoService {
                                List<ProductoRequest.TallaRequest> tallas,
                                boolean cargaCerrada,
                                Integer stockSolicitado) {
-        if (tallas == null) {
+        if (tallas == null || tallas.isEmpty()) {
             // Cliente legado sin variantes: conservar comportamiento anterior.
             if (cargaCerrada) {
                 return;
