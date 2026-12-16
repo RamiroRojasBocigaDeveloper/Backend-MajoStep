@@ -170,7 +170,6 @@ public class ReporteServiceImpl implements ReporteService {
         dashboard.setCajaNetaEfectivo(ventasEfectivo - gastosEfectivo - comprasEfectivo);
         dashboard.setCajaNetaNoEfectivo(ventasNoEfectivo - gastosNoEfectivo - comprasNoEfectivo);
         dashboard.setCantidadVentas((long) ventas.size());
-        dashboard.setTicketPromedio(ventas.isEmpty() ? 0.0 : totalVentas / ventas.size());
         dashboard.setMargenPorcentaje(totalVentas > 0 ? (gananciaProductos / totalVentas) * 100.0 : 0.0);
 
         // Agrupación por método de pago (tolerante a ventas sin método).
