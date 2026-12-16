@@ -1,5 +1,6 @@
 package com.chancla.chancla_lite_auth;
 
+import com.chancla.chancla_lite_auth.dto.request.EditarPagoNominaRequest;
 import com.chancla.chancla_lite_auth.dto.request.LiquidacionNominaRequest;
 import com.chancla.chancla_lite_auth.dto.response.SueldoPagadoResponse;
 import com.chancla.chancla_lite_auth.entity.RolEntity;
@@ -139,5 +140,37 @@ class SueldoPagadoServiceImplTest {
         RuntimeException ex = assertThrows(RuntimeException.class, () -> sueldoPagadoService.liquidar(req));
         assertTrue(ex.getMessage().contains("mismo usuario"));
         verify(sueldoPagadoRepository, never()).save(any());
+    }
+
+    @Test
+    void actualizaFechaYObservacionDelPago() {
+        SueldoPagadoEntity pago = new SueldoPagadoEntity();
+        pago.setId(5L);
+        pago.setMonto(70000.0);
+        pago.setFechaPago(LocalDate.of(2026, 12, 15));
+
+        when(sueldoPagadoRepository.findById(5L)).thenReturn(Optional.of(pago));
+        when(sueldoPagadoRepository.save(any(SueldoPagadoEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(turnoTrabajadoRepository.findBySueldoPagadoId(5L)).thenReturn(List.of());
+        when(sueldoPagadoMapper.toResponse(any(SueldoPagadoEntity.class))).thenAnswer(inv -> {
+            SueldoPagadoEntity p = inv.getArgument(0);
+            SueldoPagadoResponse r = new SueldoPagadoResponse();
+            r.setMonto(p.getMonto());
+            r.setFechaPago(p.getFechaPago());
+            r.setObservacion(p.getObservacion());
+            return r;
+        });
+        when(turnoTrabajadoMapper.toResponseList(anyList())).thenReturn(List.of());
+
+        EditarPagoNominaRequest req = new EditarPagoNominaRequest();
+        req.setFechaPago(LocalDate.of(2026, 12, 16));
+        req.setObservacion("Corregido");
+
+        SueldoPagadoResponse respuesta = sueldoPagadoService.actualizarPago(5L, req);
+
+        assertEquals(LocalDate.of(2026, 12, 16), respuesta.getFechaPago());
+        assertEquals("Corregido", respuesta.getObservacion());
+        assertEquals(70000.0, respuesta.getMonto());
+        verify(sueldoPagadoRepository).save(pago);
     }
 }

@@ -1,5 +1,6 @@
 package com.chancla.chancla_lite_auth.controller;
 
+import com.chancla.chancla_lite_auth.dto.request.EditarPagoNominaRequest;
 import com.chancla.chancla_lite_auth.dto.request.LiquidacionNominaRequest;
 import com.chancla.chancla_lite_auth.dto.response.SueldoPagadoResponse;
 import com.chancla.chancla_lite_auth.service.SueldoPagadoService;
@@ -47,6 +48,16 @@ public class SueldoPagadoController {
     public ResponseEntity<?> liquidar(@Valid @RequestBody LiquidacionNominaRequest request) {
         try {
             return ResponseEntity.status(HttpStatus.CREATED).body(sueldoPagadoService.liquidar(request));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<?> actualizarPago(@PathVariable Long id,
+                                            @Valid @RequestBody EditarPagoNominaRequest request) {
+        try {
+            return ResponseEntity.ok(sueldoPagadoService.actualizarPago(id, request));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }

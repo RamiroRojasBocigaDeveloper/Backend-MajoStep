@@ -1,5 +1,6 @@
 package com.chancla.chancla_lite_auth.service.impl;
 
+import com.chancla.chancla_lite_auth.dto.request.EditarPagoNominaRequest;
 import com.chancla.chancla_lite_auth.dto.request.LiquidacionNominaRequest;
 import com.chancla.chancla_lite_auth.dto.response.SueldoPagadoResponse;
 import com.chancla.chancla_lite_auth.dto.response.TurnoTrabajadoResponse;
@@ -115,6 +116,17 @@ public class SueldoPagadoServiceImpl implements SueldoPagadoService {
         turnoTrabajadoRepository.saveAll(turnos);
 
         return toResponseConTurnos(pago, turnos);
+    }
+
+    @Override
+    public SueldoPagadoResponse actualizarPago(Long id, EditarPagoNominaRequest request) {
+        SueldoPagadoEntity pago = sueldoPagadoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Registro de pago no encontrado."));
+
+        pago.setFechaPago(request.getFechaPago());
+        pago.setObservacion(request.getObservacion());
+
+        return toResponseConTurnos(sueldoPagadoRepository.save(pago));
     }
 
     @Override
