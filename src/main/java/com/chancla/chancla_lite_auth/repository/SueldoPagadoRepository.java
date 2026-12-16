@@ -11,7 +11,6 @@ import java.util.List;
 @Repository
 public interface SueldoPagadoRepository extends JpaRepository<SueldoPagadoEntity, Long> {
     List<SueldoPagadoEntity> findByUsuarioId(Long usuarioId);
-    List<SueldoPagadoEntity> findBySesionId(Long sesionId);
     List<SueldoPagadoEntity> findByFechaPagoBetween(LocalDate fechaInicio, LocalDate fechaFin);
     boolean existsByUsuarioIdAndFechaPago(Long usuarioId, LocalDate fechaPago);
 

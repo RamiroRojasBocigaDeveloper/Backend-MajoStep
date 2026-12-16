@@ -74,7 +74,8 @@ public class ReporteServiceImpl implements ReporteService {
     public DashboardResponse obtenerResumenPorSesion(Long sesionId) {
         List<VentaEntity> ventas = ventaRepository.findBySesionId(sesionId);
         List<GastoEntity> gastos = gastoRepository.findBySesionId(sesionId);
-        List<SueldoPagadoEntity> sueldos = sueldoPagadoRepository.findBySesionId(sesionId);
+        // La nomina ya no se asocia a sesiones de caja; se liquida por dia trabajado.
+        List<SueldoPagadoEntity> sueldos = List.of();
 
         return construirDashboard(ventas, gastos, sueldos, List.of());
     }
@@ -165,7 +166,8 @@ public class ReporteServiceImpl implements ReporteService {
         dashboard.setGastosNoEfectivo(gastosNoEfectivo);
         dashboard.setComprasEfectivo(comprasEfectivo);
         dashboard.setComprasNoEfectivo(comprasNoEfectivo);
-        dashboard.setCajaNetaEfectivo(ventasEfectivo - gastosEfectivo - totalSueldos - comprasEfectivo);
+        // La nomina NO afecta la caja del almacen: se paga fuera del movimiento de caja.
+        dashboard.setCajaNetaEfectivo(ventasEfectivo - gastosEfectivo - comprasEfectivo);
         dashboard.setCajaNetaNoEfectivo(ventasNoEfectivo - gastosNoEfectivo - comprasNoEfectivo);
         dashboard.setCantidadVentas((long) ventas.size());
         dashboard.setTicketPromedio(ventas.isEmpty() ? 0.0 : totalVentas / ventas.size());
@@ -222,12 +224,16 @@ public class ReporteServiceImpl implements ReporteService {
         dashboard.setVentasPorCategoria(ventasPorCat);
         dashboard.setGananciasPorCategoria(gananciasPorCat);
 
-        // Gastos por Categoría
+        // Gastos por Categoría (incluye la Nómina liquidada como categoría de egreso)
         Map<String, Double> gastosPorCat = gastos.stream()
                 .collect(Collectors.groupingBy(
                         g -> (g.getCategoriaGasto() != null) ? g.getCategoriaGasto().getNombre() : "Sin Categoría",
                         Collectors.summingDouble(GastoEntity::getMonto)
                 ));
+        for (SueldoPagadoEntity s : sueldos) {
+            double montoSueldo = s.getMonto() != null ? s.getMonto() : 0.0;
+            gastosPorCat.merge("Nómina", montoSueldo, Double::sum);
+        }
         dashboard.setGastosPorCategoria(gastosPorCat);
 
         // Gastos Desglosados Jerárquicos: Categoría -> { SubItem -> Monto }

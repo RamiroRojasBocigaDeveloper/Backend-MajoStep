@@ -1,12 +1,16 @@
 package com.chancla.chancla_lite_auth;
 
+import com.chancla.chancla_lite_auth.dto.request.LiquidacionNominaRequest;
+import com.chancla.chancla_lite_auth.dto.response.SueldoPagadoResponse;
 import com.chancla.chancla_lite_auth.entity.RolEntity;
-import com.chancla.chancla_lite_auth.entity.SesionTrabajoEntity;
 import com.chancla.chancla_lite_auth.entity.SueldoPagadoEntity;
+import com.chancla.chancla_lite_auth.entity.TurnoTrabajadoEntity;
 import com.chancla.chancla_lite_auth.entity.UsuarioEntity;
+import com.chancla.chancla_lite_auth.enums.EstadoTurno;
 import com.chancla.chancla_lite_auth.mapper.SueldoPagadoMapper;
-import com.chancla.chancla_lite_auth.repository.SesionTrabajoRepository;
+import com.chancla.chancla_lite_auth.mapper.TurnoTrabajadoMapper;
 import com.chancla.chancla_lite_auth.repository.SueldoPagadoRepository;
+import com.chancla.chancla_lite_auth.repository.TurnoTrabajadoRepository;
 import com.chancla.chancla_lite_auth.repository.UsuarioRepository;
 import com.chancla.chancla_lite_auth.service.impl.SueldoPagadoServiceImpl;
 import org.junit.jupiter.api.Test;
@@ -16,14 +20,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,11 +38,13 @@ class SueldoPagadoServiceImplTest {
     @Mock
     private SueldoPagadoRepository sueldoPagadoRepository;
     @Mock
+    private TurnoTrabajadoRepository turnoTrabajadoRepository;
+    @Mock
     private UsuarioRepository usuarioRepository;
     @Mock
-    private SesionTrabajoRepository sesionTrabajoRepository;
-    @Mock
     private SueldoPagadoMapper sueldoPagadoMapper;
+    @Mock
+    private TurnoTrabajadoMapper turnoTrabajadoMapper;
 
     @InjectMocks
     private SueldoPagadoServiceImpl sueldoPagadoService;
@@ -53,53 +59,85 @@ class SueldoPagadoServiceImplTest {
         return usuario;
     }
 
-    private SesionTrabajoEntity sesion() {
-        SesionTrabajoEntity sesion = new SesionTrabajoEntity();
-        sesion.setId(1L);
-        sesion.setUsuario(usuarioVendedor());
-        return sesion;
+    private TurnoTrabajadoEntity turno(Long id, UsuarioEntity usuario, double monto) {
+        TurnoTrabajadoEntity t = new TurnoTrabajadoEntity();
+        t.setId(id);
+        t.setUsuario(usuario);
+        t.setFecha(LocalDate.of(2026, 12, 12));
+        t.setMonto(monto);
+        t.setEstado(EstadoTurno.PENDIENTE);
+        return t;
     }
 
     @Test
-    void registraSueldoSinCrearGastoDeNomina() {
+    void liquidaVariosTurnosPendientesYLosMarcaPagados() {
         UsuarioEntity usuario = usuarioVendedor();
+        TurnoTrabajadoEntity t1 = turno(10L, usuario, 35000.0);
+        TurnoTrabajadoEntity t2 = turno(11L, usuario, 35000.0);
+
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
-        when(sesionTrabajoRepository.findById(1L)).thenReturn(Optional.of(sesion()));
-        when(sueldoPagadoRepository.existsByUsuarioIdAndFechaPago(1L, LocalDate.now())).thenReturn(false);
+        when(turnoTrabajadoRepository.findAllById(any())).thenReturn(List.of(t1, t2));
+        when(sueldoPagadoRepository.save(any(SueldoPagadoEntity.class))).thenAnswer(inv -> {
+            SueldoPagadoEntity p = inv.getArgument(0);
+            p.setId(5L);
+            return p;
+        });
+        when(sueldoPagadoMapper.toResponse(any(SueldoPagadoEntity.class))).thenAnswer(inv -> {
+            SueldoPagadoEntity p = inv.getArgument(0);
+            SueldoPagadoResponse r = new SueldoPagadoResponse();
+            r.setMonto(p.getMonto());
+            r.setFechaPago(p.getFechaPago());
+            return r;
+        });
+        when(turnoTrabajadoMapper.toResponseList(anyList())).thenReturn(List.of());
 
-        String resultado = sueldoPagadoService.registrarSueldoManual(1L, 1L, 50000.0);
+        LiquidacionNominaRequest req = new LiquidacionNominaRequest();
+        req.setUsuarioId(1L);
+        req.setFechaPago(LocalDate.of(2026, 12, 15));
+        req.setTurnoIds(List.of(10L, 11L));
 
-        assertEquals("Sueldo registrado correctamente", resultado);
-        verify(sueldoPagadoRepository).save(any(SueldoPagadoEntity.class));
+        SueldoPagadoResponse respuesta = sueldoPagadoService.liquidar(req);
+
+        assertEquals(70000.0, respuesta.getMonto());
+        assertEquals(EstadoTurno.PAGADO, t1.getEstado());
+        assertEquals(EstadoTurno.PAGADO, t2.getEstado());
+        verify(turnoTrabajadoRepository).saveAll(anyList());
     }
 
     @Test
-    void rechazaRegistroSiElUsuarioYaFuePagadoHoy() {
+    void rechazaTurnosYaPagados() {
         UsuarioEntity usuario = usuarioVendedor();
+        TurnoTrabajadoEntity t1 = turno(10L, usuario, 35000.0);
+        t1.setEstado(EstadoTurno.PAGADO);
+
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
-        when(sesionTrabajoRepository.findById(1L)).thenReturn(Optional.of(sesion()));
-        when(sueldoPagadoRepository.existsByUsuarioIdAndFechaPago(1L, LocalDate.now())).thenReturn(true);
+        when(turnoTrabajadoRepository.findAllById(any())).thenReturn(List.of(t1));
 
-        RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> sueldoPagadoService.registrarSueldoManual(1L, 1L, 50000.0));
+        LiquidacionNominaRequest req = new LiquidacionNominaRequest();
+        req.setUsuarioId(1L);
+        req.setTurnoIds(List.of(10L));
 
-        assertTrue(ex.getMessage().contains("Ya se registró sueldo"));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> sueldoPagadoService.liquidar(req));
+        assertTrue(ex.getMessage().contains("ya fue pagado"));
         verify(sueldoPagadoRepository, never()).save(any());
     }
 
     @Test
-    void rechazaUsuariosSinRolDeVendedorOAdministrador() {
-        RolEntity rol = new RolEntity();
-        rol.setNombre("jefe");
+    void rechazaTurnosDeOtroUsuario() {
         UsuarioEntity usuario = usuarioVendedor();
-        usuario.setRol(rol);
+        UsuarioEntity otro = usuarioVendedor();
+        otro.setId(2L);
+        TurnoTrabajadoEntity t1 = turno(10L, otro, 35000.0);
+
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
-        when(sesionTrabajoRepository.findById(1L)).thenReturn(Optional.of(sesion()));
+        when(turnoTrabajadoRepository.findAllById(any())).thenReturn(List.of(t1));
 
-        RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> sueldoPagadoService.registrarSueldoManual(1L, 1L, 50000.0));
+        LiquidacionNominaRequest req = new LiquidacionNominaRequest();
+        req.setUsuarioId(1L);
+        req.setTurnoIds(List.of(10L));
 
-        assertTrue(ex.getMessage().contains("Solo vendedores y administradores"));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> sueldoPagadoService.liquidar(req));
+        assertTrue(ex.getMessage().contains("mismo usuario"));
         verify(sueldoPagadoRepository, never()).save(any());
     }
 }

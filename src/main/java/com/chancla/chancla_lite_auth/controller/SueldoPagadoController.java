@@ -1,6 +1,6 @@
 package com.chancla.chancla_lite_auth.controller;
 
-import com.chancla.chancla_lite_auth.dto.request.SueldoPagadoRequest;
+import com.chancla.chancla_lite_auth.dto.request.LiquidacionNominaRequest;
 import com.chancla.chancla_lite_auth.dto.response.SueldoPagadoResponse;
 import com.chancla.chancla_lite_auth.service.SueldoPagadoService;
 import jakarta.validation.Valid;
@@ -14,6 +14,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/sueldos-pagados")
+@PreAuthorize("hasRole('ADMINISTRADOR')")
 public class SueldoPagadoController {
 
     private final SueldoPagadoService sueldoPagadoService;
@@ -42,36 +43,16 @@ public class SueldoPagadoController {
         return ResponseEntity.ok(sueldoPagadoService.obtenerPorUsuario(usuarioId));
     }
 
-    @GetMapping("/sesion/{sesionId}")
-    public ResponseEntity<List<SueldoPagadoResponse>> obtenerPorSesion(@PathVariable Long sesionId) {
-        return ResponseEntity.ok(sueldoPagadoService.obtenerPorSesion(sesionId));
-    }
-
-    @PostMapping
-    @PreAuthorize("hasRole('ADMINISTRADOR')")
-    public ResponseEntity<?> registrarPago(@Valid @RequestBody SueldoPagadoRequest request) {
+    @PostMapping("/liquidar")
+    public ResponseEntity<?> liquidar(@Valid @RequestBody LiquidacionNominaRequest request) {
         try {
-            return ResponseEntity.status(HttpStatus.CREATED).body(sueldoPagadoService.registrarPago(request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
-    }
-
-    @PostMapping("/manual")
-    @PreAuthorize("hasRole('ADMINISTRADOR') or hasRole('VENDEDOR')")
-    public ResponseEntity<?> registrarSueldoManual(@Valid @RequestBody SueldoPagadoRequest request) {
-        try {
-            String resultado = sueldoPagadoService.registrarSueldoManual(
-                    request.getUsuarioId(), request.getSesionId(), request.getMonto()
-            );
-            return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
+            return ResponseEntity.status(HttpStatus.CREATED).body(sueldoPagadoService.liquidar(request));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMINISTRADOR')")
     public ResponseEntity<?> eliminarPago(@PathVariable Long id) {
         try {
             sueldoPagadoService.eliminarPago(id);
