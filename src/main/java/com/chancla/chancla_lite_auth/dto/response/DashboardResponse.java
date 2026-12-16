@@ -21,7 +21,6 @@ public class DashboardResponse {
     private Double cajaNetaEfectivo;
     private Double cajaNetaNoEfectivo;
     private Long cantidadVentas;
-    private Double ticketPromedio;
     private Double margenPorcentaje;
     private Double gananciaProductos;
     private Double costoMercancia;
@@ -85,9 +84,6 @@ public class DashboardResponse {
 
     public Long getCantidadVentas() { return cantidadVentas; }
     public void setCantidadVentas(Long cantidadVentas) { this.cantidadVentas = cantidadVentas; }
-
-    public Double getTicketPromedio() { return ticketPromedio; }
-    public void setTicketPromedio(Double ticketPromedio) { this.ticketPromedio = ticketPromedio; }
 
     public Double getMargenPorcentaje() { return margenPorcentaje; }
     public void setMargenPorcentaje(Double margenPorcentaje) { this.margenPorcentaje = margenPorcentaje; }
